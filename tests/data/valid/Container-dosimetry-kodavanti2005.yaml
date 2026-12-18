@@ -1,0 +1,164 @@
+# =============================================================================
+# Dosimetry mockup worked example 2: Kodavanti et al. 2005 (real paper)
+# =============================================================================
+#
+# Kodavanti et al., "Consistent Pulmonary and Systemic Responses from
+# Inhalation of Fine Concentrated Ambient Particles: Roles of Rat Strains
+# Used and Physicochemical Properties", Environ Health Perspect
+# 113(11):1561-1568 (2005), doi:10.1289/ehp.7868.
+#
+# The "hard mode" companion to the Ceger scenario: a real CAP study where
+# the atmosphere is analytically characterized per exposure day but
+# uncontrolled (ambient air decided each day's concentration and
+# composition), and where ventilation was MEASURED per strain by
+# plethysmography - the values a modeler would otherwise take as MPPD
+# defaults. This file records ONE study-day (2-day exposure study G,
+# 23-24 Oct 2001, WKY rats) as a hypothetical MPPD deposition run a
+# reuser might set up from the paper.
+#
+# Values are from the paper (Tables 1 and 3, Methods); the ModelExecution
+# is the REUSER'S run, not something the paper performed - which is
+# exactly the reuse scenario the working group cares about.
+#
+# =============================================================================
+
+source_publication:
+  reference_title: "Consistent pulmonary and systemic responses from inhalation of fine concentrated ambient particles: roles of rat strains used and physicochemical properties."
+  doi: "10.1289/ehp.7868"
+
+computational_models:
+  - id: "MODEL:mppd-3.04"
+    name: "Multiple-Path Particle Dosimetry model (MPPD)"
+    model_type: MATHEMATICAL_MODEL
+    model_version: "3.04"
+    model_citation: "Applied Research Associates, MPPD v3.04; Anjilvel & Asgharian (1995)"
+
+model_executions:
+  - id: "MODELRUN:kodavanti-studyG-wky-deposition"
+    name: "MPPD deposition setup from Kodavanti 2005 study G (WKY rats)"
+    description: >-
+      A reuser's MPPD run built from one study-day of a concentrated
+      ambient particle (CAP) exposure. Concentration and size are
+      analytically measured (REPORTED/DIRECTLY_MEASURED); ventilation is
+      plethysmography-measured per strain (DIRECTLY_MEASURED) rather than
+      defaulted; density is absent from the paper and falls to the model
+      default. The open SME question is preserved in the mmad slot
+      description: the paper's diameter is number-count derived, not a
+      cascade-impactor MMAD.
+    uses_model: "MODEL:mppd-3.04"
+    input_study_subject:
+      subject_type: InVivoSubject
+      id: "SUBJECT:kodavanti-wky-male"
+      name: "Wistar Kyoto (WKY) rat, male, 10-12 weeks"
+      species:
+        id: "NCBITaxon:10116"
+        name: "Rattus norvegicus"
+      age:
+        value: "10-12"
+        unit:
+          id: "UO:0000034"
+          name: "week"
+      sex: "male"
+    input_exposure_condition:
+      id: "EXPOSURE:kodavanti-studyG"
+      name: "CAP whole-body exposure, 2-day study G (23-24 Oct 2001)"
+      exposure_agent:
+        id: "ENVO:01000415"
+        name: "fine respirable suspended particulate matter"
+      exposure_concentration:
+        value: "1129"
+        unit:
+          id: "UCUM:ug/m3"
+          name: "microgram per cubic meter"
+      exposure_generation_method: "Concentration of RTP, NC ambient air; series of four virtual impactors, 40-60x fine-mode enrichment (Sioutas et al. 1995)"
+      exposure_system_type: "U.S. EPA fine-mode concentrated ambient particle system"
+      exposure_configuration: WHOLE_BODY
+      concentration_metric: MASS
+      concentration_measurement_method: ANALYTICAL_GRAVIMETRIC
+      concentration_measurement_location: "Exposure chamber; breathing zone not separately sampled"
+      mmad:
+        value: "1.44"
+        unit:
+          id: "UCUM:um"
+          name: "micrometer"
+      gsd: 1.37
+      particle_hygroscopicity: "Water-soluble vs insoluble element split measured (ICP-MS after water extraction); hygroscopic growth not addressed"
+      sampling_frequency: "One integrated filter sample per exposure"
+      sampling_duration:
+        value: "4"
+        unit:
+          id: "UO:0000032"
+          name: "hour"
+      sampling_efficiency: "Preweighed Teflon filters; 99.7% sequestration for particles > 0.3 um"
+      exposure_hours_per_day:
+        value: "4"
+        unit:
+          id: "UO:0000032"
+          name: "hour"
+      exposure_total_duration:
+        value: "2"
+        unit:
+          id: "UO:0000033"
+          name: "day"
+      post_exposure_period:
+        value: "19"
+        unit:
+          id: "UO:0000032"
+          name: "hour"
+    model_parameters:
+      - parameter_name: "Aerosol Concentration"
+        parameter_value:
+          value: "1129"
+          unit:
+            id: "UCUM:ug/m3"
+            name: "microgram per cubic meter"
+        value_provenance: DIRECTLY_MEASURED
+        provenance_source: "Table 1, study G (gravimetric, per-exposure filter)"
+        sensitivity_rank: 2
+      - parameter_name: "Diameter (MMAD)"
+        parameter_value:
+          value: "1.44"
+          unit:
+            id: "UCUM:um"
+            name: "micrometer"
+        value_provenance: DIRECTLY_MEASURED
+        provenance_source: "Table 1, study G; number-count-based aerodynamic diameter (dN/dlogDp), NOT cascade-impactor MMAD - SME call on interchangeability"
+        sensitivity_rank: 1
+      - parameter_name: "GSD"
+        parameter_value:
+          value: "1.37"
+        value_provenance: DIRECTLY_MEASURED
+        provenance_source: "Table 1, study G"
+      - parameter_name: "Density"
+        parameter_value:
+          value: "1.0"
+          unit:
+            id: "UCUM:g/cm3"
+            name: "gram per cubic centimeter"
+        value_provenance: MODEL_DEFAULT
+        provenance_source: "MPPD v3.04 default; paper reports no particle density"
+      - parameter_name: "Tidal Volume"
+        parameter_value:
+          value: "1.3"
+          unit:
+            id: "UCUM:mL"
+            name: "milliliter"
+        value_provenance: DIRECTLY_MEASURED
+        provenance_source: "Table 3, WKY/CAP, whole-body plethysmography"
+        sensitivity_rank: 3
+      - parameter_name: "Breathing Frequency"
+        parameter_value:
+          value: "239"
+          unit:
+            id: "UCUM:/min"
+            name: "per minute"
+        value_provenance: DIRECTLY_MEASURED
+        provenance_source: "Table 3, WKY/CAP, whole-body plethysmography"
+        sensitivity_rank: 3
+    model_assumptions:
+      - assumption_statement: "Rats are obligate nasal breathers (nasal breathing scenario)."
+        assumption_basis: "Standard practice; consistent with unrestrained whole-body exposure"
+      - assumption_statement: "The 4-hour integrated filter concentration represents the exposure; no within-exposure time resolution is available."
+        assumption_basis: "Methods: one filter per exposure, weighed postexposure"
+      - assumption_statement: "Chamber concentration approximates breathing-zone concentration."
+        assumption_basis: "Reconstructed; paper does not sample the breathing zone separately"

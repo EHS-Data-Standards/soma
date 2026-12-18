@@ -18,6 +18,7 @@ imports:
   - aop_framework
   - assay_base
   - assay_microschemas
+  - dosimetry
 
 license: MIT
 
@@ -26,6 +27,7 @@ prefixes:
   aop_framework: https://w3id.org/EHS-Data-Standards/aop_framework/
   assay_base: https://w3id.org/EHS-Data-Standards/assay_base/
   assay_microschemas: https://w3id.org/EHS-Data-Standards/assay_microschemas/
+  dosimetry: https://w3id.org/EHS-Data-Standards/dosimetry/
   linkml: https://w3id.org/linkml/
   biolink: https://w3id.org/biolink/
   OBI: http://purl.obolibrary.org/obo/OBI_
@@ -91,6 +93,10 @@ classes:
       - lung_function_assays
       - foxj_assays
       - gene_expression_assays
+
+      # Dosimetry mockup (straw person) Collections
+      - computational_models
+      - model_executions
 
       # Supporting entities
       - protocols

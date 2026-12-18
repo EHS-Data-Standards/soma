@@ -1,0 +1,196 @@
+# =============================================================================
+# Dosimetry mockup worked example 1: the Ceger illustrative scenario
+# =============================================================================
+#
+# Hypothetical (no source publication), from Patricia Ceger's Dec 2026 email,
+# built on OECD GD 39: "Someone exposed rats to particulate material at
+# 100 micrograms/m3 per day for six hours a day. The experimenters performed
+# MPPD calculation of regional deposition and then performed human-equivalent
+# exposure calculations."
+#
+# This file shows what the dosimetry mockup schema preserves so that a
+# reader can judge whether 100 ug/m3 is an appropriate MPPD input. Most of
+# the characterization fields are deliberately ABSENT - the scenario does
+# not state them - and the parameters the model had to fill in are labeled
+# MODEL_DEFAULT. The absences are the point: they are the Session 1
+# discussion prompts.
+#
+# =============================================================================
+
+computational_models:
+  - id: "MODEL:mppd-3.04"
+    name: "Multiple-Path Particle Dosimetry model (MPPD)"
+    description: >-
+      Deposition and clearance model for the respiratory tract; computes
+      regional deposition fractions from particle properties, exposure
+      concentration, and subject ventilation/geometry.
+    model_type: MATHEMATICAL_MODEL
+    model_version: "3.04"
+    model_citation: "Applied Research Associates, MPPD v3.04; Anjilvel & Asgharian (1995)"
+    default_parameters:
+      - parameter_name: "Density"
+        parameter_value:
+          value: "1.0"
+          unit:
+            id: "UCUM:g/cm3"
+            name: "gram per cubic centimeter"
+        value_provenance: MODEL_DEFAULT
+        provenance_source: "MPPD v3.04 default"
+
+model_executions:
+  - id: "MODELRUN:ceger-scenario-deposition"
+    name: "MPPD regional deposition for hypothetical rat PM study"
+    description: >-
+      Forward dosimetry step 1: rat chamber exposure to regional deposited
+      dose. Particle size, density, and ventilation were NOT given by the
+      scenario; the run can only proceed on defaults, and every default is
+      labeled as such.
+    uses_model: "MODEL:mppd-3.04"
+    input_study_subject:
+      subject_type: InVivoSubject
+      id: "SUBJECT:ceger-rat"
+      name: "Laboratory rat (strain not reported)"
+      species:
+        id: "NCBITaxon:10116"
+        name: "Rattus norvegicus"
+    input_exposure_condition:
+      id: "EXPOSURE:ceger-rat-chamber"
+      name: "Hypothetical particulate chamber exposure"
+      exposure_agent:
+        id: "ENVO:01000415"
+        name: "fine respirable suspended particulate matter"
+      exposure_concentration:
+        value: "100"
+        unit:
+          id: "UCUM:ug/m3"
+          name: "microgram per cubic meter"
+      exposure_hours_per_day:
+        value: "6"
+        unit:
+          id: "UO:0000032"
+          name: "hour"
+      # Not reported in the scenario (the Session 1 discussion prompts):
+      # concentration_measurement_method (nominal or analytical?)
+      # concentration_measurement_location (breathing zone?)
+      # mmad / gsd (MPPD cannot run without a size)
+      # exposure_configuration, exposure_generation_method
+      # sampling_frequency / sampling_duration / sampling_efficiency
+      # exposure_days_per_week / exposure_total_duration
+    model_parameters:
+      - parameter_name: "Aerosol Concentration"
+        parameter_value:
+          value: "100"
+          unit:
+            id: "UCUM:ug/m3"
+            name: "microgram per cubic meter"
+        value_provenance: REPORTED
+        provenance_source: "Scenario statement"
+        sensitivity_rank: 2
+      - parameter_name: "Diameter (MMAD)"
+        parameter_value:
+          value: "1.5"
+          unit:
+            id: "UCUM:um"
+            name: "micrometer"
+        value_provenance: ASSUMED
+        provenance_source: "Chosen by modeler; scenario reports no particle size"
+        sensitivity_rank: 1
+      - parameter_name: "Density"
+        parameter_value:
+          value: "1.0"
+          unit:
+            id: "UCUM:g/cm3"
+            name: "gram per cubic centimeter"
+        value_provenance: MODEL_DEFAULT
+        provenance_source: "MPPD v3.04 default"
+      - parameter_name: "Tidal Volume"
+        parameter_value:
+          value: "2.1"
+          unit:
+            id: "UCUM:mL"
+            name: "milliliter"
+        value_provenance: MODEL_DEFAULT
+        provenance_source: "MPPD v3.04 rat default"
+      - parameter_name: "Breathing Frequency"
+        parameter_value:
+          value: "102"
+          unit:
+            id: "UCUM:/min"
+            name: "per minute"
+        value_provenance: MODEL_DEFAULT
+        provenance_source: "MPPD v3.04 rat default"
+    model_assumptions:
+      - assumption_statement: "Rats are obligate nasal breathers (nasal breathing scenario)."
+        assumption_basis: "Standard practice; not stated in the scenario"
+      - assumption_statement: "Constant exposure concentration over each 6-hour exposure."
+        assumption_basis: "Reconstructed; scenario gives a single concentration"
+    # Output values below are ILLUSTRATIVE PLACEHOLDERS, not real MPPD results
+    dose_outputs:
+      - dose_quantity_type: DEPOSITED_DOSE
+        dose_value:
+          value: "0.8"
+          unit:
+            id: "UCUM:ug"
+            name: "microgram"
+        respiratory_region: "pulmonary/alveolar"
+        dose_time_point:
+          value: "6"
+          unit:
+            id: "UO:0000032"
+            name: "hour"
+
+  - id: "MODELRUN:ceger-scenario-hec"
+    name: "Human-equivalent exposure calculation from rat deposition"
+    description: >-
+      Forward dosimetry step 2: translate the rat regional deposited dose
+      into the human exposure concentration producing the same regional
+      dose. The output is an exposure condition for a reference human -
+      the cross-context translation that distinguishes dosimetry from
+      measurement.
+    uses_model: "MODEL:mppd-3.04"
+    input_study_subject:
+      subject_type: InVivoSubject
+      id: "SUBJECT:ceger-rat-2"
+      name: "Laboratory rat (strain not reported)"
+      species:
+        id: "NCBITaxon:10116"
+        name: "Rattus norvegicus"
+    output_study_subject:
+      subject_type: InVivoSubject
+      id: "SUBJECT:ceger-reference-human"
+      name: "Reference adult human"
+      species:
+        id: "NCBITaxon:9606"
+        name: "Homo sapiens"
+    output_exposure_condition:
+      id: "EXPOSURE:ceger-human-equivalent"
+      name: "Human-equivalent continuous exposure"
+      exposure_agent:
+        id: "ENVO:01000415"
+        name: "fine respirable suspended particulate matter"
+      exposure_concentration:
+        value: "12"
+        unit:
+          id: "UCUM:ug/m3"
+          name: "microgram per cubic meter"
+    model_parameters:
+      - parameter_name: "Human body weight"
+        parameter_value:
+          value: "70"
+          unit:
+            id: "UO:0000009"
+            name: "kilogram"
+        value_provenance: REFERENCE_VALUE
+        provenance_source: "ICRP reference adult"
+      - parameter_name: "Human minute ventilation"
+        parameter_value:
+          value: "7.5"
+          unit:
+            id: "UCUM:L/min"
+            name: "liter per minute"
+        value_provenance: REFERENCE_VALUE
+        provenance_source: "ICRP reference adult, resting"
+        sensitivity_rank: 1
+    model_assumptions:
+      - assumption_statement: "Human exposure is continuous (24 h/day) rather than 6 h/day."
+        assumption_basis: "Stated choice of the human-equivalent scenario"
