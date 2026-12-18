@@ -87,6 +87,7 @@ ASSAY_BASE = CurieNamespace('assay_base', 'https://w3id.org/EHS-Data-Standards/a
 ASSAY_MICROSCHEMAS = CurieNamespace('assay_microschemas', 'https://w3id.org/EHS-Data-Standards/assay_microschemas/')
 BIOLINK = CurieNamespace('biolink', 'https://w3id.org/biolink/')
 DCTERMS = CurieNamespace('dcterms', 'http://purl.org/dc/terms/')
+DOSIMETRY = CurieNamespace('dosimetry', 'https://w3id.org/EHS-Data-Standards/dosimetry/')
 EVIDENCE = CurieNamespace('evidence', 'https://w3id.org/EHS-Data-Standards/evidence/')
 LINKML = CurieNamespace('linkml', 'https://w3id.org/linkml/')
 OWG = CurieNamespace('owg', 'https://w3id.org/EHS-Data-Standards/soma/')
@@ -310,6 +311,18 @@ class GeneExpressionOutputId(AssayOutputMeasurementId):
     pass
 
 
+class ComputationalModelId(NamedThingId):
+    pass
+
+
+class ModelExecutionId(NamedThingId):
+    pass
+
+
+class DosimetryExposureConditionId(ExposureConditionId):
+    pass
+
+
 @dataclass(repr=False)
 class Container(YAMLRoot):
     """
@@ -342,6 +355,8 @@ class Container(YAMLRoot):
     lung_function_assays: Optional[Union[dict[Union[str, LungFunctionAssayId], Union[dict, "LungFunctionAssay"]], list[Union[dict, "LungFunctionAssay"]]]] = empty_dict()
     foxj_assays: Optional[Union[dict[Union[str, FoxJExpressionAssayId], Union[dict, "FoxJExpressionAssay"]], list[Union[dict, "FoxJExpressionAssay"]]]] = empty_dict()
     gene_expression_assays: Optional[Union[dict[Union[str, GeneExpressionAssayId], Union[dict, "GeneExpressionAssay"]], list[Union[dict, "GeneExpressionAssay"]]]] = empty_dict()
+    computational_models: Optional[Union[dict[Union[str, ComputationalModelId], Union[dict, "ComputationalModel"]], list[Union[dict, "ComputationalModel"]]]] = empty_dict()
+    model_executions: Optional[Union[dict[Union[str, ModelExecutionId], Union[dict, "ModelExecution"]], list[Union[dict, "ModelExecution"]]]] = empty_dict()
     protocols: Optional[Union[dict[Union[str, ProtocolId], Union[dict, "Protocol"]], list[Union[dict, "Protocol"]]]] = empty_dict()
 
     def __post_init__(self, *_: str, **kwargs: Any):
@@ -379,6 +394,10 @@ class Container(YAMLRoot):
         self._normalize_inlined_as_list(slot_name="foxj_assays", slot_type=FoxJExpressionAssay, key_name="id", keyed=True)
 
         self._normalize_inlined_as_list(slot_name="gene_expression_assays", slot_type=GeneExpressionAssay, key_name="id", keyed=True)
+
+        self._normalize_inlined_as_list(slot_name="computational_models", slot_type=ComputationalModel, key_name="id", keyed=True)
+
+        self._normalize_inlined_as_list(slot_name="model_executions", slot_type=ModelExecution, key_name="id", keyed=True)
 
         self._normalize_inlined_as_list(slot_name="protocols", slot_type=Protocol, key_name="id", keyed=True)
 
@@ -2990,6 +3009,324 @@ class GeneExpressionOutput(AssayOutputMeasurement):
         super().__post_init__(**kwargs)
 
 
+@dataclass(repr=False)
+class ComputationalModel(NamedThing):
+    """
+    A mathematical or computational model as a tool: MPPD, HTTK, a reverse-dosimetry calculation. Defined once per
+    tool (and version), then referenced by every ModelExecution that runs it. The version matters because a modeled
+    value's meaning depends on it; the default_parameters list records the values the tool silently assumes, so that
+    "default settings were used" in a paper can be resolved to actual numbers without a literature hunt.
+    """
+    _inherited_slots: ClassVar[list[str]] = []
+
+    class_class_uri: ClassVar[URIRef] = DOSIMETRY["ComputationalModel"]
+    class_class_curie: ClassVar[str] = "dosimetry:ComputationalModel"
+    class_name: ClassVar[str] = "ComputationalModel"
+    class_model_uri: ClassVar[URIRef] = SOMA.ComputationalModel
+
+    id: Union[str, ComputationalModelId] = None
+    model_type: Optional[Union[str, "ModelTypeEnum"]] = None
+    model_version: Optional[str] = None
+    model_citation: Optional[str] = None
+    default_parameters: Optional[Union[Union[dict, "ModelParameter"], list[Union[dict, "ModelParameter"]]]] = empty_list()
+
+    def __post_init__(self, *_: str, **kwargs: Any):
+        if self._is_empty(self.id):
+            self.MissingRequiredField("id")
+        if not isinstance(self.id, ComputationalModelId):
+            self.id = ComputationalModelId(self.id)
+
+        if self.model_type is not None and not isinstance(self.model_type, ModelTypeEnum):
+            self.model_type = ModelTypeEnum(self.model_type)
+
+        if self.model_version is not None and not isinstance(self.model_version, str):
+            self.model_version = str(self.model_version)
+
+        if self.model_citation is not None and not isinstance(self.model_citation, str):
+            self.model_citation = str(self.model_citation)
+
+        if not isinstance(self.default_parameters, list):
+            self.default_parameters = [self.default_parameters] if self.default_parameters is not None else []
+        self.default_parameters = [v if isinstance(v, ModelParameter) else ModelParameter(**as_dict(v)) for v in self.default_parameters]
+
+        super().__post_init__(**kwargs)
+
+
+@dataclass(repr=False)
+class ModelExecution(NamedThing):
+    """
+    One run of a ComputationalModel: the record that makes a calculated dose value reusable. Takes a study subject and
+    an exposure condition as input; yields dose outputs and/or a translated exposure condition and subject (e.g., the
+    human-equivalent exposure for a rat study). Carries the run's parameters (each with a provenance label saying
+    whether it was reported, measured, assumed, a model default, inferred, or a constant) and its stated assumptions.
+    Forward and reverse dosimetry are different applications of the same model, so direction belongs here, in the
+    run's name/description, not in the model. Not an Assay (it measures nothing, and not every run informs a key
+    event) and not a Protocol (assays follow protocols) - but an assay may use one.
+    """
+    _inherited_slots: ClassVar[list[str]] = []
+
+    class_class_uri: ClassVar[URIRef] = DOSIMETRY["ModelExecution"]
+    class_class_curie: ClassVar[str] = "dosimetry:ModelExecution"
+    class_name: ClassVar[str] = "ModelExecution"
+    class_model_uri: ClassVar[URIRef] = SOMA.ModelExecution
+
+    id: Union[str, ModelExecutionId] = None
+    uses_model: Optional[Union[str, ComputationalModelId]] = None
+    input_study_subject: Optional[Union[dict, StudySubject]] = None
+    input_exposure_condition: Optional[Union[dict, "DosimetryExposureCondition"]] = None
+    output_study_subject: Optional[Union[dict, StudySubject]] = None
+    output_exposure_condition: Optional[Union[dict, "DosimetryExposureCondition"]] = None
+    model_parameters: Optional[Union[Union[dict, "ModelParameter"], list[Union[dict, "ModelParameter"]]]] = empty_list()
+    model_assumptions: Optional[Union[Union[dict, "ModelAssumption"], list[Union[dict, "ModelAssumption"]]]] = empty_list()
+    dose_outputs: Optional[Union[Union[dict, "DoseMeasurement"], list[Union[dict, "DoseMeasurement"]]]] = empty_list()
+    evidence: Optional[Union[Union[dict, EvidenceItem], list[Union[dict, EvidenceItem]]]] = empty_list()
+
+    def __post_init__(self, *_: str, **kwargs: Any):
+        if self._is_empty(self.id):
+            self.MissingRequiredField("id")
+        if not isinstance(self.id, ModelExecutionId):
+            self.id = ModelExecutionId(self.id)
+
+        if self.uses_model is not None and not isinstance(self.uses_model, ComputationalModelId):
+            self.uses_model = ComputationalModelId(self.uses_model)
+
+        if self.input_study_subject is not None and not isinstance(self.input_study_subject, StudySubject):
+            self.input_study_subject = StudySubject(**as_dict(self.input_study_subject))
+
+        if self.input_exposure_condition is not None and not isinstance(self.input_exposure_condition, DosimetryExposureCondition):
+            self.input_exposure_condition = DosimetryExposureCondition(**as_dict(self.input_exposure_condition))
+
+        if self.output_study_subject is not None and not isinstance(self.output_study_subject, StudySubject):
+            self.output_study_subject = StudySubject(**as_dict(self.output_study_subject))
+
+        if self.output_exposure_condition is not None and not isinstance(self.output_exposure_condition, DosimetryExposureCondition):
+            self.output_exposure_condition = DosimetryExposureCondition(**as_dict(self.output_exposure_condition))
+
+        if not isinstance(self.model_parameters, list):
+            self.model_parameters = [self.model_parameters] if self.model_parameters is not None else []
+        self.model_parameters = [v if isinstance(v, ModelParameter) else ModelParameter(**as_dict(v)) for v in self.model_parameters]
+
+        if not isinstance(self.model_assumptions, list):
+            self.model_assumptions = [self.model_assumptions] if self.model_assumptions is not None else []
+        self.model_assumptions = [v if isinstance(v, ModelAssumption) else ModelAssumption(**as_dict(v)) for v in self.model_assumptions]
+
+        if not isinstance(self.dose_outputs, list):
+            self.dose_outputs = [self.dose_outputs] if self.dose_outputs is not None else []
+        self.dose_outputs = [v if isinstance(v, DoseMeasurement) else DoseMeasurement(**as_dict(v)) for v in self.dose_outputs]
+
+        if not isinstance(self.evidence, list):
+            self.evidence = [self.evidence] if self.evidence is not None else []
+        self.evidence = [v if isinstance(v, EvidenceItem) else EvidenceItem(**as_dict(v)) for v in self.evidence]
+
+        super().__post_init__(**kwargs)
+
+
+@dataclass(repr=False)
+class ModelParameter(YAMLRoot):
+    """
+    One input value a model run used, with the provenance label that the working group agreed matters most: was this
+    value reported in the source, directly measured, calculated, assumed, a model default, inferred, a constant, or a
+    reference value? sensitivity_rank lets subject-matter experts flag the parameters that move the output most, so
+    extraction effort goes where it changes conclusions.
+    """
+    _inherited_slots: ClassVar[list[str]] = []
+
+    class_class_uri: ClassVar[URIRef] = DOSIMETRY["ModelParameter"]
+    class_class_curie: ClassVar[str] = "dosimetry:ModelParameter"
+    class_name: ClassVar[str] = "ModelParameter"
+    class_model_uri: ClassVar[URIRef] = SOMA.ModelParameter
+
+    parameter_name: Optional[str] = None
+    parameter_value: Optional[Union[dict, QuantityValue]] = None
+    value_provenance: Optional[Union[str, "ValueProvenanceEnum"]] = None
+    provenance_source: Optional[str] = None
+    sensitivity_rank: Optional[int] = None
+
+    def __post_init__(self, *_: str, **kwargs: Any):
+        if self.parameter_name is not None and not isinstance(self.parameter_name, str):
+            self.parameter_name = str(self.parameter_name)
+
+        if self.parameter_value is not None and not isinstance(self.parameter_value, QuantityValue):
+            self.parameter_value = QuantityValue(**as_dict(self.parameter_value))
+
+        if self.value_provenance is not None and not isinstance(self.value_provenance, ValueProvenanceEnum):
+            self.value_provenance = ValueProvenanceEnum(self.value_provenance)
+
+        if self.provenance_source is not None and not isinstance(self.provenance_source, str):
+            self.provenance_source = str(self.provenance_source)
+
+        if self.sensitivity_rank is not None and not isinstance(self.sensitivity_rank, int):
+            self.sensitivity_rank = int(self.sensitivity_rank)
+
+        super().__post_init__(**kwargs)
+
+
+@dataclass(repr=False)
+class ModelAssumption(YAMLRoot):
+    """
+    One stated (or reconstructed) assumption behind a model run that is not a single numeric parameter: "subjects are
+    obligate nasal breathers", "steady-state ventilation", "spherical particles". Never apply the negative - an
+    unmentioned value is recorded as a ModelParameter with value_provenance MODEL_DEFAULT or INFERRED, not silently
+    promoted to an assumption here.
+    """
+    _inherited_slots: ClassVar[list[str]] = []
+
+    class_class_uri: ClassVar[URIRef] = DOSIMETRY["ModelAssumption"]
+    class_class_curie: ClassVar[str] = "dosimetry:ModelAssumption"
+    class_name: ClassVar[str] = "ModelAssumption"
+    class_model_uri: ClassVar[URIRef] = SOMA.ModelAssumption
+
+    assumption_statement: Optional[str] = None
+    assumption_basis: Optional[str] = None
+
+    def __post_init__(self, *_: str, **kwargs: Any):
+        if self.assumption_statement is not None and not isinstance(self.assumption_statement, str):
+            self.assumption_statement = str(self.assumption_statement)
+
+        if self.assumption_basis is not None and not isinstance(self.assumption_basis, str):
+            self.assumption_basis = str(self.assumption_basis)
+
+        super().__post_init__(**kwargs)
+
+
+@dataclass(repr=False)
+class DoseMeasurement(YAMLRoot):
+    """
+    One dose quantity a model run produced (or a paper reported). dose_quantity_type names WHICH dose this is -
+    inhaled, deposited, retained, or delivered - because those four are different numbers with different meanings.
+    respiratory_region and normalization_basis qualify where and per-what the dose applies.
+    """
+    _inherited_slots: ClassVar[list[str]] = []
+
+    class_class_uri: ClassVar[URIRef] = DOSIMETRY["DoseMeasurement"]
+    class_class_curie: ClassVar[str] = "dosimetry:DoseMeasurement"
+    class_name: ClassVar[str] = "DoseMeasurement"
+    class_model_uri: ClassVar[URIRef] = SOMA.DoseMeasurement
+
+    dose_quantity_type: Optional[Union[str, "DoseQuantityEnum"]] = None
+    dose_value: Optional[Union[dict, QuantityValue]] = None
+    respiratory_region: Optional[str] = None
+    normalization_basis: Optional[str] = None
+    dose_time_point: Optional[Union[dict, QuantityValue]] = None
+
+    def __post_init__(self, *_: str, **kwargs: Any):
+        if self.dose_quantity_type is not None and not isinstance(self.dose_quantity_type, DoseQuantityEnum):
+            self.dose_quantity_type = DoseQuantityEnum(self.dose_quantity_type)
+
+        if self.dose_value is not None and not isinstance(self.dose_value, QuantityValue):
+            self.dose_value = QuantityValue(**as_dict(self.dose_value))
+
+        if self.respiratory_region is not None and not isinstance(self.respiratory_region, str):
+            self.respiratory_region = str(self.respiratory_region)
+
+        if self.normalization_basis is not None and not isinstance(self.normalization_basis, str):
+            self.normalization_basis = str(self.normalization_basis)
+
+        if self.dose_time_point is not None and not isinstance(self.dose_time_point, QuantityValue):
+            self.dose_time_point = QuantityValue(**as_dict(self.dose_time_point))
+
+        super().__post_init__(**kwargs)
+
+
+@dataclass(repr=False)
+class DosimetryExposureCondition(ExposureCondition):
+    """
+    An ExposureCondition extended with the inhalation fields that OECD TG 412/413 and GD 39 section 6.2 require and
+    MPPD consumes, grouped per Jarabek (Dec 2026) as "test atmosphere generation and characterization" plus "exposure
+    regimen". Includes the three sampling fields identified as gaps by Ceger (Dec 2026): sampling frequency, duration,
+    and efficiency. Everything inherited from ExposureCondition (agent, concentration, duration, timing) keeps its
+    existing meaning.
+    """
+    _inherited_slots: ClassVar[list[str]] = []
+
+    class_class_uri: ClassVar[URIRef] = DOSIMETRY["DosimetryExposureCondition"]
+    class_class_curie: ClassVar[str] = "dosimetry:DosimetryExposureCondition"
+    class_name: ClassVar[str] = "DosimetryExposureCondition"
+    class_model_uri: ClassVar[URIRef] = SOMA.DosimetryExposureCondition
+
+    id: Union[str, DosimetryExposureConditionId] = None
+    exposure_generation_method: Optional[str] = None
+    exposure_system_type: Optional[str] = None
+    exposure_configuration: Optional[Union[str, "ExposureConfigurationEnum"]] = None
+    concentration_metric: Optional[Union[str, "ConcentrationMetricEnum"]] = None
+    concentration_measurement_method: Optional[Union[str, "ConcentrationMeasurementMethodEnum"]] = None
+    concentration_measurement_location: Optional[str] = None
+    breathing_zone_concentration: Optional[Union[dict, QuantityValue]] = None
+    mmad: Optional[Union[dict, QuantityValue]] = None
+    gsd: Optional[float] = None
+    particle_density: Optional[Union[dict, QuantityValue]] = None
+    particle_hygroscopicity: Optional[str] = None
+    sampling_frequency: Optional[str] = None
+    sampling_duration: Optional[Union[dict, QuantityValue]] = None
+    sampling_efficiency: Optional[str] = None
+    exposure_hours_per_day: Optional[Union[dict, QuantityValue]] = None
+    exposure_days_per_week: Optional[Union[dict, QuantityValue]] = None
+    exposure_total_duration: Optional[Union[dict, QuantityValue]] = None
+    post_exposure_period: Optional[Union[dict, QuantityValue]] = None
+
+    def __post_init__(self, *_: str, **kwargs: Any):
+        if self._is_empty(self.id):
+            self.MissingRequiredField("id")
+        if not isinstance(self.id, DosimetryExposureConditionId):
+            self.id = DosimetryExposureConditionId(self.id)
+
+        if self.exposure_generation_method is not None and not isinstance(self.exposure_generation_method, str):
+            self.exposure_generation_method = str(self.exposure_generation_method)
+
+        if self.exposure_system_type is not None and not isinstance(self.exposure_system_type, str):
+            self.exposure_system_type = str(self.exposure_system_type)
+
+        if self.exposure_configuration is not None and not isinstance(self.exposure_configuration, ExposureConfigurationEnum):
+            self.exposure_configuration = ExposureConfigurationEnum(self.exposure_configuration)
+
+        if self.concentration_metric is not None and not isinstance(self.concentration_metric, ConcentrationMetricEnum):
+            self.concentration_metric = ConcentrationMetricEnum(self.concentration_metric)
+
+        if self.concentration_measurement_method is not None and not isinstance(self.concentration_measurement_method, ConcentrationMeasurementMethodEnum):
+            self.concentration_measurement_method = ConcentrationMeasurementMethodEnum(self.concentration_measurement_method)
+
+        if self.concentration_measurement_location is not None and not isinstance(self.concentration_measurement_location, str):
+            self.concentration_measurement_location = str(self.concentration_measurement_location)
+
+        if self.breathing_zone_concentration is not None and not isinstance(self.breathing_zone_concentration, QuantityValue):
+            self.breathing_zone_concentration = QuantityValue(**as_dict(self.breathing_zone_concentration))
+
+        if self.mmad is not None and not isinstance(self.mmad, QuantityValue):
+            self.mmad = QuantityValue(**as_dict(self.mmad))
+
+        if self.gsd is not None and not isinstance(self.gsd, float):
+            self.gsd = float(self.gsd)
+
+        if self.particle_density is not None and not isinstance(self.particle_density, QuantityValue):
+            self.particle_density = QuantityValue(**as_dict(self.particle_density))
+
+        if self.particle_hygroscopicity is not None and not isinstance(self.particle_hygroscopicity, str):
+            self.particle_hygroscopicity = str(self.particle_hygroscopicity)
+
+        if self.sampling_frequency is not None and not isinstance(self.sampling_frequency, str):
+            self.sampling_frequency = str(self.sampling_frequency)
+
+        if self.sampling_duration is not None and not isinstance(self.sampling_duration, QuantityValue):
+            self.sampling_duration = QuantityValue(**as_dict(self.sampling_duration))
+
+        if self.sampling_efficiency is not None and not isinstance(self.sampling_efficiency, str):
+            self.sampling_efficiency = str(self.sampling_efficiency)
+
+        if self.exposure_hours_per_day is not None and not isinstance(self.exposure_hours_per_day, QuantityValue):
+            self.exposure_hours_per_day = QuantityValue(**as_dict(self.exposure_hours_per_day))
+
+        if self.exposure_days_per_week is not None and not isinstance(self.exposure_days_per_week, QuantityValue):
+            self.exposure_days_per_week = QuantityValue(**as_dict(self.exposure_days_per_week))
+
+        if self.exposure_total_duration is not None and not isinstance(self.exposure_total_duration, QuantityValue):
+            self.exposure_total_duration = QuantityValue(**as_dict(self.exposure_total_duration))
+
+        if self.post_exposure_period is not None and not isinstance(self.post_exposure_period, QuantityValue):
+            self.post_exposure_period = QuantityValue(**as_dict(self.post_exposure_period))
+
+        super().__post_init__(**kwargs)
+
+
 # Enumerations
 class EvidenceItemSupportEnum(EnumDefinitionImpl):
     """
@@ -3606,6 +3943,165 @@ class DirectionalityEnum(EnumDefinitionImpl):
     _defn = EnumDefinition(
         name="DirectionalityEnum",
         description="Directionality of mucociliary transport.",
+    )
+
+class ModelTypeEnum(EnumDefinitionImpl):
+    """
+    Working-group split between calculation workflows and value-generating programs (Bell, Dec 2026).
+    """
+    MATHEMATICAL_MODEL = PermissibleValue(
+        text="MATHEMATICAL_MODEL",
+        title="Mathematical model",
+        description="""A calculation or workflow used to compute a concentration or dose (MPPD, HTTK, a reverse-dosimetry calculation).""")
+    COMPUTATIONAL_MODEL = PermissibleValue(
+        text="COMPUTATIONAL_MODEL",
+        title="Computational model",
+        description="A program that generates a parameter value (OPERA, EPI Suite, a QSAR tool).")
+    OTHER = PermissibleValue(
+        text="OTHER",
+        title="Other",
+        description="A model type not fitting the two categories above.")
+
+    _defn = EnumDefinition(
+        name="ModelTypeEnum",
+        description="Working-group split between calculation workflows and value-generating programs (Bell, Dec 2026).",
+    )
+
+class ValueProvenanceEnum(EnumDefinitionImpl):
+    """
+    Where a value came from. Mirrors the Information Origin rows of the working group's schema-inputs workbook. Never
+    infer the negative: an unmentioned value that the model must have filled in is MODEL_DEFAULT (or INFERRED when
+    reconstructed), not ASSUMED.
+    """
+    REPORTED = PermissibleValue(
+        text="REPORTED",
+        title="Reported",
+        description="Stated in the source document.")
+    DIRECTLY_MEASURED = PermissibleValue(
+        text="DIRECTLY_MEASURED",
+        title="Directly measured",
+        description="Measured in the study (e.g., plethysmography ventilation values), with the method stated.")
+    CALCULATED = PermissibleValue(
+        text="CALCULATED",
+        title="Calculated / derived",
+        description="Computed from other reported values.")
+    ASSUMED = PermissibleValue(
+        text="ASSUMED",
+        title="Assumed",
+        description="Explicitly assumed by the source or the modeler.")
+    MODEL_DEFAULT = PermissibleValue(
+        text="MODEL_DEFAULT",
+        title="Model default",
+        description="The model's built-in value, used because none was supplied.")
+    INFERRED = PermissibleValue(
+        text="INFERRED",
+        title="Inferred",
+        description="""Reconstructed from context (e.g., species implies an airway morphometry; \"rainbow trout\" implies a species).""")
+    CONSTANT = PermissibleValue(
+        text="CONSTANT",
+        title="Constant",
+        description="A physical constant not expected to be surfaced in sources.")
+    REFERENCE_VALUE = PermissibleValue(
+        text="REFERENCE_VALUE",
+        title="Reference / literature value",
+        description="""Taken from a reference compilation (e.g., ICRP reference person ventilation values), with the compilation named in provenance_source.""")
+
+    _defn = EnumDefinition(
+        name="ValueProvenanceEnum",
+        description="""Where a value came from. Mirrors the Information Origin rows of the working group's schema-inputs workbook. Never infer the negative: an unmentioned value that the model must have filled in is MODEL_DEFAULT (or INFERRED when reconstructed), not ASSUMED.""",
+    )
+
+class DoseQuantityEnum(EnumDefinitionImpl):
+    """
+    Which named dose quantity a value represents - carried from the working group's term table.
+    """
+    INHALED_DOSE = PermissibleValue(
+        text="INHALED_DOSE",
+        title="Inhaled dose",
+        description="Amount entering the respiratory tract.")
+    DEPOSITED_DOSE = PermissibleValue(
+        text="DEPOSITED_DOSE",
+        title="Deposited dose",
+        description="Amount depositing in a region of the respiratory tract.")
+    RETAINED_DOSE = PermissibleValue(
+        text="RETAINED_DOSE",
+        title="Retained dose",
+        description="Amount remaining after clearance over a stated time.")
+    DELIVERED_DOSE = PermissibleValue(
+        text="DELIVERED_DOSE",
+        title="Delivered dose",
+        description="Amount reaching the biologically relevant target site (or, in vitro, the cell surface).")
+
+    _defn = EnumDefinition(
+        name="DoseQuantityEnum",
+        description="Which named dose quantity a value represents - carried from the working group's term table.",
+    )
+
+class ConcentrationMetricEnum(EnumDefinitionImpl):
+    """
+    The basis of a reported aerosol concentration (GD 39 section 6.2).
+    """
+    MASS = PermissibleValue(
+        text="MASS",
+        title="Mass basis",
+        description="e.g. ug/m3")
+    NUMBER = PermissibleValue(
+        text="NUMBER",
+        title="Number basis",
+        description="e.g. particles/cm3")
+    SURFACE_AREA = PermissibleValue(
+        text="SURFACE_AREA",
+        title="Surface-area basis",
+        description="e.g. um2/cm3")
+
+    _defn = EnumDefinition(
+        name="ConcentrationMetricEnum",
+        description="The basis of a reported aerosol concentration (GD 39 section 6.2).",
+    )
+
+class ConcentrationMeasurementMethodEnum(EnumDefinitionImpl):
+    """
+    How the reported exposure concentration was determined.
+    """
+    NOMINAL = PermissibleValue(
+        text="NOMINAL",
+        title="Nominal",
+        description="Mass of material fed in divided by airflow; not measured.")
+    ANALYTICAL_GRAVIMETRIC = PermissibleValue(
+        text="ANALYTICAL_GRAVIMETRIC",
+        title="Analytical - gravimetric",
+        description="Filter weighing per sample (TG 412 standard practice).")
+    ANALYTICAL_OTHER = PermissibleValue(
+        text="ANALYTICAL_OTHER",
+        title="Analytical - other",
+        description="Other direct measurement (photometric, chemical analysis), named in evidence or description.")
+
+    _defn = EnumDefinition(
+        name="ConcentrationMeasurementMethodEnum",
+        description="How the reported exposure concentration was determined.",
+    )
+
+class ExposureConfigurationEnum(EnumDefinitionImpl):
+    """
+    How the subject met the test atmosphere.
+    """
+    WHOLE_BODY = PermissibleValue(
+        text="WHOLE_BODY",
+        title="Whole-body")
+    NOSE_ONLY = PermissibleValue(
+        text="NOSE_ONLY",
+        title="Nose-only")
+    HEAD_ONLY = PermissibleValue(
+        text="HEAD_ONLY",
+        title="Head-only")
+    OTHER = PermissibleValue(
+        text="OTHER",
+        title="Other",
+        description="e.g. intratracheal instillation, in vitro air-liquid interface delivery.")
+
+    _defn = EnumDefinition(
+        name="ExposureConfigurationEnum",
+        description="How the subject met the test atmosphere.",
     )
 
 # Slots
@@ -4489,6 +4985,138 @@ slots.percentage_positive_cells = Slot(uri=ASSAY_MICROSCHEMAS.percentage_positiv
 
 slots.gene_expression_method = Slot(uri=ASSAY_MICROSCHEMAS.gene_expression_method, name="gene_expression_method", curie=ASSAY_MICROSCHEMAS.curie('gene_expression_method'),
                    model_uri=SOMA.gene_expression_method, domain=None, range=Optional[str])
+
+slots.model_type = Slot(uri=DOSIMETRY.model_type, name="model_type", curie=DOSIMETRY.curie('model_type'),
+                   model_uri=SOMA.model_type, domain=None, range=Optional[Union[str, "ModelTypeEnum"]])
+
+slots.model_version = Slot(uri=DOSIMETRY.model_version, name="model_version", curie=DOSIMETRY.curie('model_version'),
+                   model_uri=SOMA.model_version, domain=None, range=Optional[str])
+
+slots.model_citation = Slot(uri=DOSIMETRY.model_citation, name="model_citation", curie=DOSIMETRY.curie('model_citation'),
+                   model_uri=SOMA.model_citation, domain=None, range=Optional[str])
+
+slots.default_parameters = Slot(uri=DOSIMETRY.default_parameters, name="default_parameters", curie=DOSIMETRY.curie('default_parameters'),
+                   model_uri=SOMA.default_parameters, domain=None, range=Optional[Union[Union[dict, ModelParameter], list[Union[dict, ModelParameter]]]])
+
+slots.uses_model = Slot(uri=DOSIMETRY.uses_model, name="uses_model", curie=DOSIMETRY.curie('uses_model'),
+                   model_uri=SOMA.uses_model, domain=None, range=Optional[Union[str, ComputationalModelId]])
+
+slots.input_study_subject = Slot(uri=DOSIMETRY.input_study_subject, name="input_study_subject", curie=DOSIMETRY.curie('input_study_subject'),
+                   model_uri=SOMA.input_study_subject, domain=None, range=Optional[Union[dict, StudySubject]])
+
+slots.input_exposure_condition = Slot(uri=DOSIMETRY.input_exposure_condition, name="input_exposure_condition", curie=DOSIMETRY.curie('input_exposure_condition'),
+                   model_uri=SOMA.input_exposure_condition, domain=None, range=Optional[Union[dict, DosimetryExposureCondition]])
+
+slots.output_study_subject = Slot(uri=DOSIMETRY.output_study_subject, name="output_study_subject", curie=DOSIMETRY.curie('output_study_subject'),
+                   model_uri=SOMA.output_study_subject, domain=None, range=Optional[Union[dict, StudySubject]])
+
+slots.output_exposure_condition = Slot(uri=DOSIMETRY.output_exposure_condition, name="output_exposure_condition", curie=DOSIMETRY.curie('output_exposure_condition'),
+                   model_uri=SOMA.output_exposure_condition, domain=None, range=Optional[Union[dict, DosimetryExposureCondition]])
+
+slots.model_parameters = Slot(uri=DOSIMETRY.model_parameters, name="model_parameters", curie=DOSIMETRY.curie('model_parameters'),
+                   model_uri=SOMA.model_parameters, domain=None, range=Optional[Union[Union[dict, ModelParameter], list[Union[dict, ModelParameter]]]])
+
+slots.model_assumptions = Slot(uri=DOSIMETRY.model_assumptions, name="model_assumptions", curie=DOSIMETRY.curie('model_assumptions'),
+                   model_uri=SOMA.model_assumptions, domain=None, range=Optional[Union[Union[dict, ModelAssumption], list[Union[dict, ModelAssumption]]]])
+
+slots.dose_outputs = Slot(uri=DOSIMETRY.dose_outputs, name="dose_outputs", curie=DOSIMETRY.curie('dose_outputs'),
+                   model_uri=SOMA.dose_outputs, domain=None, range=Optional[Union[Union[dict, DoseMeasurement], list[Union[dict, DoseMeasurement]]]])
+
+slots.parameter_name = Slot(uri=DOSIMETRY.parameter_name, name="parameter_name", curie=DOSIMETRY.curie('parameter_name'),
+                   model_uri=SOMA.parameter_name, domain=None, range=Optional[str])
+
+slots.parameter_value = Slot(uri=DOSIMETRY.parameter_value, name="parameter_value", curie=DOSIMETRY.curie('parameter_value'),
+                   model_uri=SOMA.parameter_value, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.value_provenance = Slot(uri=DOSIMETRY.value_provenance, name="value_provenance", curie=DOSIMETRY.curie('value_provenance'),
+                   model_uri=SOMA.value_provenance, domain=None, range=Optional[Union[str, "ValueProvenanceEnum"]])
+
+slots.provenance_source = Slot(uri=DOSIMETRY.provenance_source, name="provenance_source", curie=DOSIMETRY.curie('provenance_source'),
+                   model_uri=SOMA.provenance_source, domain=None, range=Optional[str])
+
+slots.sensitivity_rank = Slot(uri=DOSIMETRY.sensitivity_rank, name="sensitivity_rank", curie=DOSIMETRY.curie('sensitivity_rank'),
+                   model_uri=SOMA.sensitivity_rank, domain=None, range=Optional[int])
+
+slots.assumption_statement = Slot(uri=DOSIMETRY.assumption_statement, name="assumption_statement", curie=DOSIMETRY.curie('assumption_statement'),
+                   model_uri=SOMA.assumption_statement, domain=None, range=Optional[str])
+
+slots.assumption_basis = Slot(uri=DOSIMETRY.assumption_basis, name="assumption_basis", curie=DOSIMETRY.curie('assumption_basis'),
+                   model_uri=SOMA.assumption_basis, domain=None, range=Optional[str])
+
+slots.dose_quantity_type = Slot(uri=DOSIMETRY.dose_quantity_type, name="dose_quantity_type", curie=DOSIMETRY.curie('dose_quantity_type'),
+                   model_uri=SOMA.dose_quantity_type, domain=None, range=Optional[Union[str, "DoseQuantityEnum"]])
+
+slots.dose_value = Slot(uri=DOSIMETRY.dose_value, name="dose_value", curie=DOSIMETRY.curie('dose_value'),
+                   model_uri=SOMA.dose_value, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.respiratory_region = Slot(uri=DOSIMETRY.respiratory_region, name="respiratory_region", curie=DOSIMETRY.curie('respiratory_region'),
+                   model_uri=SOMA.respiratory_region, domain=None, range=Optional[str])
+
+slots.normalization_basis = Slot(uri=DOSIMETRY.normalization_basis, name="normalization_basis", curie=DOSIMETRY.curie('normalization_basis'),
+                   model_uri=SOMA.normalization_basis, domain=None, range=Optional[str])
+
+slots.dose_time_point = Slot(uri=DOSIMETRY.dose_time_point, name="dose_time_point", curie=DOSIMETRY.curie('dose_time_point'),
+                   model_uri=SOMA.dose_time_point, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.exposure_generation_method = Slot(uri=DOSIMETRY.exposure_generation_method, name="exposure_generation_method", curie=DOSIMETRY.curie('exposure_generation_method'),
+                   model_uri=SOMA.exposure_generation_method, domain=None, range=Optional[str])
+
+slots.exposure_system_type = Slot(uri=DOSIMETRY.exposure_system_type, name="exposure_system_type", curie=DOSIMETRY.curie('exposure_system_type'),
+                   model_uri=SOMA.exposure_system_type, domain=None, range=Optional[str])
+
+slots.exposure_configuration = Slot(uri=DOSIMETRY.exposure_configuration, name="exposure_configuration", curie=DOSIMETRY.curie('exposure_configuration'),
+                   model_uri=SOMA.exposure_configuration, domain=None, range=Optional[Union[str, "ExposureConfigurationEnum"]])
+
+slots.concentration_metric = Slot(uri=DOSIMETRY.concentration_metric, name="concentration_metric", curie=DOSIMETRY.curie('concentration_metric'),
+                   model_uri=SOMA.concentration_metric, domain=None, range=Optional[Union[str, "ConcentrationMetricEnum"]])
+
+slots.concentration_measurement_method = Slot(uri=DOSIMETRY.concentration_measurement_method, name="concentration_measurement_method", curie=DOSIMETRY.curie('concentration_measurement_method'),
+                   model_uri=SOMA.concentration_measurement_method, domain=None, range=Optional[Union[str, "ConcentrationMeasurementMethodEnum"]])
+
+slots.concentration_measurement_location = Slot(uri=DOSIMETRY.concentration_measurement_location, name="concentration_measurement_location", curie=DOSIMETRY.curie('concentration_measurement_location'),
+                   model_uri=SOMA.concentration_measurement_location, domain=None, range=Optional[str])
+
+slots.breathing_zone_concentration = Slot(uri=DOSIMETRY.breathing_zone_concentration, name="breathing_zone_concentration", curie=DOSIMETRY.curie('breathing_zone_concentration'),
+                   model_uri=SOMA.breathing_zone_concentration, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.mmad = Slot(uri=DOSIMETRY.mmad, name="mmad", curie=DOSIMETRY.curie('mmad'),
+                   model_uri=SOMA.mmad, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.gsd = Slot(uri=DOSIMETRY.gsd, name="gsd", curie=DOSIMETRY.curie('gsd'),
+                   model_uri=SOMA.gsd, domain=None, range=Optional[float])
+
+slots.particle_density = Slot(uri=DOSIMETRY.particle_density, name="particle_density", curie=DOSIMETRY.curie('particle_density'),
+                   model_uri=SOMA.particle_density, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.particle_hygroscopicity = Slot(uri=DOSIMETRY.particle_hygroscopicity, name="particle_hygroscopicity", curie=DOSIMETRY.curie('particle_hygroscopicity'),
+                   model_uri=SOMA.particle_hygroscopicity, domain=None, range=Optional[str])
+
+slots.sampling_frequency = Slot(uri=DOSIMETRY.sampling_frequency, name="sampling_frequency", curie=DOSIMETRY.curie('sampling_frequency'),
+                   model_uri=SOMA.sampling_frequency, domain=None, range=Optional[str])
+
+slots.sampling_duration = Slot(uri=DOSIMETRY.sampling_duration, name="sampling_duration", curie=DOSIMETRY.curie('sampling_duration'),
+                   model_uri=SOMA.sampling_duration, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.sampling_efficiency = Slot(uri=DOSIMETRY.sampling_efficiency, name="sampling_efficiency", curie=DOSIMETRY.curie('sampling_efficiency'),
+                   model_uri=SOMA.sampling_efficiency, domain=None, range=Optional[str])
+
+slots.exposure_hours_per_day = Slot(uri=DOSIMETRY.exposure_hours_per_day, name="exposure_hours_per_day", curie=DOSIMETRY.curie('exposure_hours_per_day'),
+                   model_uri=SOMA.exposure_hours_per_day, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.exposure_days_per_week = Slot(uri=DOSIMETRY.exposure_days_per_week, name="exposure_days_per_week", curie=DOSIMETRY.curie('exposure_days_per_week'),
+                   model_uri=SOMA.exposure_days_per_week, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.exposure_total_duration = Slot(uri=DOSIMETRY.exposure_total_duration, name="exposure_total_duration", curie=DOSIMETRY.curie('exposure_total_duration'),
+                   model_uri=SOMA.exposure_total_duration, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.post_exposure_period = Slot(uri=DOSIMETRY.post_exposure_period, name="post_exposure_period", curie=DOSIMETRY.curie('post_exposure_period'),
+                   model_uri=SOMA.post_exposure_period, domain=None, range=Optional[Union[dict, QuantityValue]])
+
+slots.computational_models = Slot(uri=DOSIMETRY.computational_models, name="computational_models", curie=DOSIMETRY.curie('computational_models'),
+                   model_uri=SOMA.computational_models, domain=None, range=Optional[Union[dict[Union[str, ComputationalModelId], Union[dict, ComputationalModel]], list[Union[dict, ComputationalModel]]]])
+
+slots.model_executions = Slot(uri=DOSIMETRY.model_executions, name="model_executions", curie=DOSIMETRY.curie('model_executions'),
+                   model_uri=SOMA.model_executions, domain=None, range=Optional[Union[dict[Union[str, ModelExecutionId], Union[dict, ModelExecution]], list[Union[dict, ModelExecution]]]])
 
 slots.Unit_id = Slot(uri=AOP_FRAMEWORK.id, name="Unit_id", curie=AOP_FRAMEWORK.curie('id'),
                    model_uri=SOMA.Unit_id, domain=Unit, range=Union[str, UnitId],

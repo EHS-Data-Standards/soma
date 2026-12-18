@@ -80,7 +80,8 @@ linkml_meta = LinkMLMeta({'default_prefix': 'soma',
                  'evidence',
                  'aop_framework',
                  'assay_base',
-                 'assay_microschemas'],
+                 'assay_microschemas',
+                 'dosimetry'],
      'license': 'MIT',
      'name': 'soma',
      'prefixes': {'CHEBI': {'prefix_prefix': 'CHEBI',
@@ -123,6 +124,8 @@ linkml_meta = LinkMLMeta({'default_prefix': 'soma',
                               'prefix_reference': 'https://w3id.org/biolink/'},
                   'dcterms': {'prefix_prefix': 'dcterms',
                               'prefix_reference': 'http://purl.org/dc/terms/'},
+                  'dosimetry': {'prefix_prefix': 'dosimetry',
+                                'prefix_reference': 'https://w3id.org/EHS-Data-Standards/dosimetry/'},
                   'evidence': {'prefix_prefix': 'evidence',
                                'prefix_reference': 'https://w3id.org/EHS-Data-Standards/evidence/'},
                   'linkml': {'prefix_prefix': 'linkml',
@@ -738,6 +741,133 @@ class DirectionalityEnum(str, Enum):
     """
 
 
+class ModelTypeEnum(str, Enum):
+    """
+    Working-group split between calculation workflows and value-generating programs (Bell, Dec 2026).
+    """
+    Mathematical_model = "MATHEMATICAL_MODEL"
+    """
+    A calculation or workflow used to compute a concentration or dose (MPPD, HTTK, a reverse-dosimetry calculation).
+    """
+    Computational_model = "COMPUTATIONAL_MODEL"
+    """
+    A program that generates a parameter value (OPERA, EPI Suite, a QSAR tool).
+    """
+    Other = "OTHER"
+    """
+    A model type not fitting the two categories above.
+    """
+
+
+class ValueProvenanceEnum(str, Enum):
+    """
+    Where a value came from. Mirrors the Information Origin rows of the working group's schema-inputs workbook. Never infer the negative: an unmentioned value that the model must have filled in is MODEL_DEFAULT (or INFERRED when reconstructed), not ASSUMED.
+    """
+    Reported = "REPORTED"
+    """
+    Stated in the source document.
+    """
+    Directly_measured = "DIRECTLY_MEASURED"
+    """
+    Measured in the study (e.g., plethysmography ventilation values), with the method stated.
+    """
+    Calculated_SOLIDUS_derived = "CALCULATED"
+    """
+    Computed from other reported values.
+    """
+    Assumed = "ASSUMED"
+    """
+    Explicitly assumed by the source or the modeler.
+    """
+    Model_default = "MODEL_DEFAULT"
+    """
+    The model's built-in value, used because none was supplied.
+    """
+    Inferred = "INFERRED"
+    """
+    Reconstructed from context (e.g., species implies an airway morphometry; "rainbow trout" implies a species).
+    """
+    Constant = "CONSTANT"
+    """
+    A physical constant not expected to be surfaced in sources.
+    """
+    Reference_SOLIDUS_literature_value = "REFERENCE_VALUE"
+    """
+    Taken from a reference compilation (e.g., ICRP reference person ventilation values), with the compilation named in provenance_source.
+    """
+
+
+class DoseQuantityEnum(str, Enum):
+    """
+    Which named dose quantity a value represents - carried from the working group's term table.
+    """
+    Inhaled_dose = "INHALED_DOSE"
+    """
+    Amount entering the respiratory tract.
+    """
+    Deposited_dose = "DEPOSITED_DOSE"
+    """
+    Amount depositing in a region of the respiratory tract.
+    """
+    Retained_dose = "RETAINED_DOSE"
+    """
+    Amount remaining after clearance over a stated time.
+    """
+    Delivered_dose = "DELIVERED_DOSE"
+    """
+    Amount reaching the biologically relevant target site (or, in vitro, the cell surface).
+    """
+
+
+class ConcentrationMetricEnum(str, Enum):
+    """
+    The basis of a reported aerosol concentration (GD 39 section 6.2).
+    """
+    Mass_basis = "MASS"
+    """
+    e.g. ug/m3
+    """
+    Number_basis = "NUMBER"
+    """
+    e.g. particles/cm3
+    """
+    Surface_area_basis = "SURFACE_AREA"
+    """
+    e.g. um2/cm3
+    """
+
+
+class ConcentrationMeasurementMethodEnum(str, Enum):
+    """
+    How the reported exposure concentration was determined.
+    """
+    Nominal = "NOMINAL"
+    """
+    Mass of material fed in divided by airflow; not measured.
+    """
+    Analytical___gravimetric = "ANALYTICAL_GRAVIMETRIC"
+    """
+    Filter weighing per sample (TG 412 standard practice).
+    """
+    Analytical___other = "ANALYTICAL_OTHER"
+    """
+    Other direct measurement (photometric, chemical analysis), named in evidence or description.
+    """
+
+
+class ExposureConfigurationEnum(str, Enum):
+    """
+    How the subject met the test atmosphere.
+    """
+    Whole_body = "WHOLE_BODY"
+    Nose_only = "NOSE_ONLY"
+    Head_only = "HEAD_ONLY"
+    Other = "OTHER"
+    """
+    e.g. intratracheal instillation, in vitro air-liquid interface delivery.
+    """
+
+
 
 class EvidenceItem(ConfiguredBaseModel):
     """
@@ -829,7 +959,8 @@ class KeyEvent(NamedThing):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -889,7 +1020,8 @@ class KeyEventRelationship(NamedThing):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -916,7 +1048,8 @@ class AdverseOutcome(KeyEvent):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1011,7 +1144,8 @@ class MolecularInitiatingEvent(KeyEvent):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1074,7 +1208,8 @@ class Assay(NamedThing):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1094,7 +1229,8 @@ class AssayOutputMeasurement(NamedThing):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -1712,7 +1848,8 @@ class CiliaryFunctionAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1736,7 +1873,8 @@ class CiliaryFunctionOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -1763,7 +1901,8 @@ class ASLAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1784,7 +1923,8 @@ class ASLOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -1812,7 +1952,8 @@ class MucociliaryClearanceAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1833,7 +1974,8 @@ class MucociliaryClearanceOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -1861,7 +2003,8 @@ class OxidativeStressAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1895,7 +2038,8 @@ class OxidativeStressOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -1924,7 +2068,8 @@ class CFTRFunctionAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -1946,7 +2091,8 @@ class CFTRFunctionOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -1977,7 +2123,8 @@ class EGFRSignalingAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -2002,7 +2149,8 @@ class EGFRSignalingOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -2030,7 +2178,8 @@ class GobletCellAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -2058,7 +2207,8 @@ class GobletCellOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -2094,7 +2244,8 @@ class BALFSputumAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -2124,7 +2275,8 @@ class BALFSputumOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -2162,7 +2314,8 @@ class LungFunctionAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -2193,7 +2346,8 @@ class LungFunctionOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -2223,7 +2377,8 @@ class FoxJExpressionAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -2243,7 +2398,8 @@ class FoxJExpressionOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
@@ -2275,7 +2431,8 @@ class GeneExpressionAssay(Assay):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
@@ -2294,11 +2451,129 @@ class GeneExpressionOutput(AssayOutputMeasurement):
     evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
                        'KeyEventRelationship',
                        'Assay',
-                       'AssayOutputMeasurement'],
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
          'recommended': True} })
     experimental_group: Optional[ExperimentalGroupEnum] = Field(default=None, description="""The role of this output record's group in the experimental design: control, vehicle control, baseline, treated, recovery, or sham. Lets extraction distinguish the control/baseline response from the treated response so a change relative to control can be assembled downstream.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     measured_under: Optional[str] = Field(default=None, description="""Reference (by id) to the specific ExposureCondition this output record was measured under. Links each set of response values to the concentration/treatment it corresponds to, so a dose-response series keeps each response paired with its exposure level. The referenced condition should be listed in the assay's has_exposure_condition.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
     data_in_figure_only: Optional[bool] = Field(default=None, description="""True when the quantitative values for this output record are reported only in a figure or chart and could not be read from the text. The record then documents that the endpoint was measured and where its data lives (via an evidence item's figure_reference and article_section), without numeric values. This keeps figure-only results visible to reviewers in the workbook instead of silently dropping them.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AssayOutputMeasurement']} })
+    id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
+    name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
+    description: Optional[str] = Field(default=None, description="""A detailed description of the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing'], 'slot_uri': 'schema:description'} })
+
+
+class ComputationalModel(NamedThing):
+    """
+    A mathematical or computational model as a tool: MPPD, HTTK, a reverse-dosimetry calculation. Defined once per tool (and version), then referenced by every ModelExecution that runs it. The version matters because a modeled value's meaning depends on it; the default_parameters list records the values the tool silently assumes, so that \"default settings were used\" in a paper can be resolved to actual numbers without a literature hunt.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'aliases': ['mathematical model', 'math model', 'simulation model'],
+         'from_schema': 'https://w3id.org/EHS-Data-Standards/dosimetry'})
+
+    model_type: Optional[ModelTypeEnum] = Field(default=None, description="""Working-group vocabulary (Bell, Dec 2026): a mathematical model is a calculation or workflow used to compute a concentration or dose (MPPD, HTTK); a computational model is a program that generates a parameter value (OPERA, EPI Suite).""", json_schema_extra = { "linkml_meta": {'domain_of': ['ComputationalModel']} })
+    model_version: Optional[str] = Field(default=None, description="""The exact version of the model/software used. Part of a modeled value's meaning: defaults and algorithms change between versions.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ComputationalModel']} })
+    model_citation: Optional[str] = Field(default=None, description="""Citation or URL for the model: paper, software distribution, or manual.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ComputationalModel']} })
+    default_parameters: Optional[list[ModelParameter]] = Field(default=None, description="""The values this model (version) assumes when the user supplies nothing - the resolution of \"default settings were used\".""", json_schema_extra = { "linkml_meta": {'domain_of': ['ComputationalModel']} })
+    id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
+    name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
+    description: Optional[str] = Field(default=None, description="""A detailed description of the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing'], 'slot_uri': 'schema:description'} })
+
+
+class ModelExecution(NamedThing):
+    """
+    One run of a ComputationalModel: the record that makes a calculated dose value reusable. Takes a study subject and an exposure condition as input; yields dose outputs and/or a translated exposure condition and subject (e.g., the human-equivalent exposure for a rat study). Carries the run's parameters (each with a provenance label saying whether it was reported, measured, assumed, a model default, inferred, or a constant) and its stated assumptions. Forward and reverse dosimetry are different applications of the same model, so direction belongs here, in the run's name/description, not in the model. Not an Assay (it measures nothing, and not every run informs a key event) and not a Protocol (assays follow protocols) - but an assay may use one.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'aliases': ['model run',
+                     'model application',
+                     'dosimetry calculation',
+                     'simulation'],
+         'from_schema': 'https://w3id.org/EHS-Data-Standards/dosimetry'})
+
+    uses_model: Optional[str] = Field(default=None, description="""The ComputationalModel (and thereby version) this run executed.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    input_study_subject: Optional[Union[StudySubject,ModelSystem,InVivoSubject,PopulationSubject,CellularSystem]] = Field(default=None, description="""The subject context the run started from (e.g., the rat strain whose exposure is being translated).""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    input_exposure_condition: Optional[DosimetryExposureCondition] = Field(default=None, description="""The exposure condition the run started from - typically extracted from a study.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    output_study_subject: Optional[Union[StudySubject,ModelSystem,InVivoSubject,PopulationSubject,CellularSystem]] = Field(default=None, description="""The subject context the run translated INTO (e.g., a reference human), when the run performs cross-context translation.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    output_exposure_condition: Optional[DosimetryExposureCondition] = Field(default=None, description="""The translated exposure condition the run produced (e.g., the human-equivalent exposure), when the output is an exposure rather than (or in addition to) a dose.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    model_parameters: Optional[list[ModelParameter]] = Field(default=None, description="""The input values this run used, each with its provenance label.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    model_assumptions: Optional[list[ModelAssumption]] = Field(default=None, description="""The non-numeric assumptions behind this run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    dose_outputs: Optional[list[DoseMeasurement]] = Field(default=None, description="""The dose quantities this run produced.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelExecution']} })
+    evidence: Optional[list[EvidenceItem]] = Field(default=None, description="""Evidence items backing this object's claims. Each one carries an exact quote from a cited publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KeyEvent',
+                       'KeyEventRelationship',
+                       'Assay',
+                       'AssayOutputMeasurement',
+                       'ModelExecution'],
+         'recommended': True} })
+    id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
+    name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
+    description: Optional[str] = Field(default=None, description="""A detailed description of the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing'], 'slot_uri': 'schema:description'} })
+
+
+class ModelParameter(ConfiguredBaseModel):
+    """
+    One input value a model run used, with the provenance label that the working group agreed matters most: was this value reported in the source, directly measured, calculated, assumed, a model default, inferred, a constant, or a reference value? sensitivity_rank lets subject-matter experts flag the parameters that move the output most, so extraction effort goes where it changes conclusions.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://w3id.org/EHS-Data-Standards/dosimetry'})
+
+    parameter_name: Optional[str] = Field(default=None, description="""The parameter's name, preferably as the model's own documentation spells it (MPPD v2.0 Appendix D names for MPPD).""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelParameter']} })
+    parameter_value: Optional[QuantityValue] = Field(default=None, description="""The value used, with its unit.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelParameter']} })
+    value_provenance: Optional[ValueProvenanceEnum] = Field(default=None, description="""Where this value came from - the label that decides whether a number can be trusted for reuse.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelParameter']} })
+    provenance_source: Optional[str] = Field(default=None, description="""Pointer to where the value was obtained: \"Table 3\", \"MPPD v3.04 default\", \"ICRP 1994 reference values\".""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelParameter']} })
+    sensitivity_rank: Optional[int] = Field(default=None, description="""Optional expert flag: rank 1 means this parameter moves the model output most. Lets SMEs prioritize which fields must be captured.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelParameter']} })
+
+
+class ModelAssumption(ConfiguredBaseModel):
+    """
+    One stated (or reconstructed) assumption behind a model run that is not a single numeric parameter: \"subjects are obligate nasal breathers\", \"steady-state ventilation\", \"spherical particles\". Never apply the negative - an unmentioned value is recorded as a ModelParameter with value_provenance MODEL_DEFAULT or INFERRED, not silently promoted to an assumption here.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://w3id.org/EHS-Data-Standards/dosimetry'})
+
+    assumption_statement: Optional[str] = Field(default=None, description="""The assumption, stated plainly.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelAssumption']} })
+    assumption_basis: Optional[str] = Field(default=None, description="""Whether the source stated the assumption or it was reconstructed, and from where.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelAssumption']} })
+
+
+class DoseMeasurement(ConfiguredBaseModel):
+    """
+    One dose quantity a model run produced (or a paper reported). dose_quantity_type names WHICH dose this is - inhaled, deposited, retained, or delivered - because those four are different numbers with different meanings. respiratory_region and normalization_basis qualify where and per-what the dose applies.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://w3id.org/EHS-Data-Standards/dosimetry'})
+
+    dose_quantity_type: Optional[DoseQuantityEnum] = Field(default=None, description="""Which named dose quantity this value represents.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DoseMeasurement']} })
+    dose_value: Optional[QuantityValue] = Field(default=None, description="""The dose value, with unit (and variability when reported).""", json_schema_extra = { "linkml_meta": {'domain_of': ['DoseMeasurement']} })
+    respiratory_region: Optional[str] = Field(default=None, description="""The respiratory region the dose applies to, e.g. \"head/extrathoracic\", \"tracheobronchial\", \"pulmonary/alveolar\", \"total\". Free text in the mockup; an enum or ontology binding (UBERON) is a working-group decision.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DoseMeasurement']} })
+    normalization_basis: Optional[str] = Field(default=None, description="""What the dose is normalized per, when it is: \"per cm2 epithelial surface\", \"per gram lung tissue\", \"per kg body weight\".""", json_schema_extra = { "linkml_meta": {'domain_of': ['DoseMeasurement']} })
+    dose_time_point: Optional[QuantityValue] = Field(default=None, description="""When the dose applies, relative to exposure start (e.g. end of a 6-hour exposure; 24 h post-exposure).""", json_schema_extra = { "linkml_meta": {'domain_of': ['DoseMeasurement']} })
+
+
+class DosimetryExposureCondition(ExposureCondition):
+    """
+    An ExposureCondition extended with the inhalation fields that OECD TG 412/413 and GD 39 section 6.2 require and MPPD consumes, grouped per Jarabek (Dec 2026) as \"test atmosphere generation and characterization\" plus \"exposure regimen\". Includes the three sampling fields identified as gaps by Ceger (Dec 2026): sampling frequency, duration, and efficiency. Everything inherited from ExposureCondition (agent, concentration, duration, timing) keeps its existing meaning.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://w3id.org/EHS-Data-Standards/dosimetry'})
+
+    exposure_generation_method: Optional[str] = Field(default=None, description="""How the test atmosphere was produced (GD 39: generator type and output stability): nebulizer, dust feeder, ambient-air concentrator. Predicts plausible particle-size ranges even when MMAD is missing.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    exposure_system_type: Optional[str] = Field(default=None, description="""The apparatus that delivered the exposure: chamber make/type, concentrator, instillation.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    exposure_configuration: Optional[ExposureConfigurationEnum] = Field(default=None, description="""How the subject met the atmosphere. GD 39 recommends nose-only for aerosols; whole-body raises the breathing-zone question.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    concentration_metric: Optional[ConcentrationMetricEnum] = Field(default=None, description="""The basis of the reported concentration (GD 39 section 6.2): the same atmosphere has different numbers on a mass, number, or surface-area basis.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    concentration_measurement_method: Optional[ConcentrationMeasurementMethodEnum] = Field(default=None, description="""Whether the reported concentration is nominal (mass fed in divided by airflow) or analytically measured, and how. TG 412 requires actual (analytical or gravimetric) concentration sampled each exposure.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    concentration_measurement_location: Optional[str] = Field(default=None, description="""Where in the system the concentration was sampled (chamber port, breathing zone, manifold). GD 39: sample from the animals' breathing zone.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    breathing_zone_concentration: Optional[QuantityValue] = Field(default=None, description="""The concentration actually available for inhalation at the breathing zone, when reported separately from the chamber concentration.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    mmad: Optional[QuantityValue] = Field(default=None, description="""Mass median aerodynamic diameter of the test atmosphere particles. TG 412 target 1-3 um, measured by cascade impactor, reported with GSD. Record a number-count-derived diameter here only with the method noted in concentration_measurement_method or evidence - the working group flags the two as not automatically interchangeable.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    gsd: Optional[float] = Field(default=None, description="""Geometric standard deviation of the particle size distribution, reported with MMAD.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    particle_density: Optional[QuantityValue] = Field(default=None, description="""Particle density; converts between aerodynamic and physical diameter. MPPD defaults to 1 g/cm3 when absent.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    particle_hygroscopicity: Optional[str] = Field(default=None, description="""Hygroscopic behavior / soluble fraction relevant to size growth in the airway (GD 39): hygroscopic growth changes deposition size.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    sampling_frequency: Optional[str] = Field(default=None, description="""How often the atmosphere was sampled during exposure (e.g. one integrated filter per exposure; every 30 minutes).""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    sampling_duration: Optional[QuantityValue] = Field(default=None, description="""How long each sample integrated over.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    sampling_efficiency: Optional[str] = Field(default=None, description="""Collection efficiency and cut-points of the sampling train (e.g. \"Teflon filters, 99.7% for particles > 0.3 um\"), so losses and unsampled fractions are judgeable.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    exposure_hours_per_day: Optional[QuantityValue] = Field(default=None, description="""Hours of exposure per day (TG 412 standard is 6 h/day).""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    exposure_days_per_week: Optional[QuantityValue] = Field(default=None, description="""Days of exposure per week (TG 412 standard is 5 d/wk).""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    exposure_total_duration: Optional[QuantityValue] = Field(default=None, description="""Total length of the exposure period (TG 412: 28 days; TG 413: 90 days). Distinct from the inherited exposure_duration, which existing SOMA data uses for a single continuous application.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    post_exposure_period: Optional[QuantityValue] = Field(default=None, description="""Observation or recovery window after the last exposure, before measurement.""", json_schema_extra = { "linkml_meta": {'domain_of': ['DosimetryExposureCondition']} })
+    exposure_agent: Optional[ChemicalEntityReference] = Field(default=None, description="""The chemical, biological, or environmental agent used for exposure or treatment. Reference to a CHEBI or ECTO ontology term.""", json_schema_extra = { "linkml_meta": {'bindings': [{'binds_value_of': 'id',
+                       'obligation_level': 'REQUIRED',
+                       'range': 'ChemicalEntityTerm'}],
+         'domain_of': ['ExposureCondition']} })
+    exposure_concentration: Optional[QuantityValue] = Field(default=None, description="""Concentration of the exposure agent applied.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ExposureCondition']} })
+    exposure_duration: Optional[QuantityValue] = Field(default=None, description="""Duration of exposure or treatment.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ExposureCondition']} })
+    timing_post_exposure: Optional[QuantityValue] = Field(default=None, description="""Time after exposure when the measurement was taken. Used to capture the temporal relationship between exposure and assay readout.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ExposureCondition']} })
     id: str = Field(default=..., description="""A unique identifier for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit']} })
     name: Optional[str] = Field(default=None, description="""A human-readable name for the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing', 'Unit'], 'slot_uri': 'schema:name'} })
     description: Optional[str] = Field(default=None, description="""A detailed description of the entity.""", json_schema_extra = { "linkml_meta": {'domain_of': ['NamedThing'], 'slot_uri': 'schema:description'} })
@@ -2328,6 +2603,8 @@ class Container(ConfiguredBaseModel):
     lung_function_assays: Optional[list[LungFunctionAssay]] = Field(default=None, description="""Collection of lung function assays. In vivo only. Informs on Adverse Outcome: \"Decreased lung function\" - the composite clinical outcome.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Container']} })
     foxj_assays: Optional[list[FoxJExpressionAssay]] = Field(default=None, description="""Collection of FoxJ1/ciliogenesis assays. Informs on Key Event: \"Altered ciliogenesis\".""", json_schema_extra = { "linkml_meta": {'domain_of': ['Container']} })
     gene_expression_assays: Optional[list[GeneExpressionAssay]] = Field(default=None, description="""Collection of gene expression assays. Generic assay for gene/protein expression measurements.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Container']} })
+    computational_models: Optional[list[ComputationalModel]] = Field(default=None, description="""Collection of computational/mathematical models referenced by model executions in this container.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Container']} })
+    model_executions: Optional[list[ModelExecution]] = Field(default=None, description="""Collection of model runs: dosimetry calculations and other input-to-output translations, each with parameters, assumptions, and outputs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Container']} })
     protocols: Optional[list[Union[Protocol,ImagingProtocol,StainingProtocol,SpirometryProtocol,MolecularAssayProtocol]]] = Field(default=None, description="""Collection of protocols. Contains Tier 2/3 procedural details important for reproducibility.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Container']} })
 
 
@@ -2389,4 +2666,10 @@ FoxJExpressionAssay.model_rebuild()
 FoxJExpressionOutput.model_rebuild()
 GeneExpressionAssay.model_rebuild()
 GeneExpressionOutput.model_rebuild()
+ComputationalModel.model_rebuild()
+ModelExecution.model_rebuild()
+ModelParameter.model_rebuild()
+ModelAssumption.model_rebuild()
+DoseMeasurement.model_rebuild()
+DosimetryExposureCondition.model_rebuild()
 Container.model_rebuild()

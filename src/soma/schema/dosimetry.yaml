@@ -1,0 +1,654 @@
+name: dosimetry
+description: >-
+  MOCKUP (straw person) dosimetry module for SOMA, drafted for the S2O
+  Dosimetry Working Group. Dosimetry translates an exposure in one context
+  (a rat in a chamber) into an exposure or dose in another context (a human
+  breathing ambient air). Unlike an Assay, which measures something, a
+  dosimetry step CALCULATES something: it takes a study subject and an
+  exposure condition in, applies a mathematical or computational model with
+  parameters and assumptions, and yields a dose or a translated exposure
+  condition out. What this module captures is therefore a model reporting
+  framework: enough about the inputs, parameters, assumptions, and outputs
+  of a model run that someone else can judge whether the result is reusable.
+
+  Two central classes: ComputationalModel (the tool itself - MPPD, HTTK -
+  defined once, with its version and defaults) and ModelExecution (one run
+  of such a model, with its specific inputs, parameters, assumptions, and
+  outputs). A ModelExecution is deliberately neither an Assay (not every
+  model run informs on a key event) nor a Protocol (assays follow
+  protocols; a model run is not a procedure an assay follows) - but an
+  assay MAY use a model, which is why ModelExecution records are
+  first-class, referenceable objects.
+
+  Also extends ExposureCondition (as DosimetryExposureCondition) with the
+  inhalation-specific fields that OECD TG 412/413 and GD 39 section 6.2
+  require and that MPPD consumes: test atmosphere generation and
+  characterization, exposure regimen, and the sampling fields.
+
+  Prior art consulted for naming: SED-ML (simulation experiment
+  description), OECD GD 39 (2018), MPPD v2.0 Appendix D input names.
+title: SOMA Dosimetry Schema (mockup)
+id: https://w3id.org/EHS-Data-Standards/dosimetry
+
+imports:
+  - linkml:types
+  - assay_base
+
+prefixes:
+  dosimetry: https://w3id.org/EHS-Data-Standards/dosimetry/
+  assay_base: https://w3id.org/EHS-Data-Standards/assay_base/
+  linkml: https://w3id.org/linkml/
+  OBI: http://purl.obolibrary.org/obo/OBI_
+  UO: http://purl.obolibrary.org/obo/UO_
+  UCUM: http://unitsofmeasure.org/
+  QUDT: http://qudt.org/vocab/unit/
+  ENVO: http://purl.obolibrary.org/obo/ENVO_
+
+default_prefix: dosimetry
+default_range: string
+
+# =============================================================================
+# CLASSES
+# =============================================================================
+
+classes:
+
+  # ---------------------------------------------------------------------------
+  # The model itself, and one run of it
+  # ---------------------------------------------------------------------------
+
+  ComputationalModel:
+    is_a: NamedThing
+    aliases:
+      - mathematical model
+      - math model
+      - simulation model
+    description: >-
+      A mathematical or computational model as a tool: MPPD, HTTK, a
+      reverse-dosimetry calculation. Defined once per tool (and version),
+      then referenced by every ModelExecution that runs it. The version
+      matters because a modeled value's meaning depends on it; the
+      default_parameters list records the values the tool silently
+      assumes, so that "default settings were used" in a paper can be
+      resolved to actual numbers without a literature hunt.
+    slots:
+      - model_type
+      - model_version
+      - model_citation
+      - default_parameters
+
+  ModelExecution:
+    is_a: NamedThing
+    aliases:
+      - model run
+      - model application
+      - dosimetry calculation
+      - simulation
+    description: >-
+      One run of a ComputationalModel: the record that makes a calculated
+      dose value reusable. Takes a study subject and an exposure condition
+      as input; yields dose outputs and/or a translated exposure condition
+      and subject (e.g., the human-equivalent exposure for a rat study).
+      Carries the run's parameters (each with a provenance label saying
+      whether it was reported, measured, assumed, a model default,
+      inferred, or a constant) and its stated assumptions. Forward and
+      reverse dosimetry are different applications of the same model, so
+      direction belongs here, in the run's name/description, not in the
+      model. Not an Assay (it measures nothing, and not every run informs
+      a key event) and not a Protocol (assays follow protocols) - but an
+      assay may use one.
+    slots:
+      - uses_model
+      - input_study_subject
+      - input_exposure_condition
+      - output_study_subject
+      - output_exposure_condition
+      - model_parameters
+      - model_assumptions
+      - dose_outputs
+      - evidence
+
+  # ---------------------------------------------------------------------------
+  # Value classes for a run's parameters, assumptions, and outputs
+  # ---------------------------------------------------------------------------
+
+  ModelParameter:
+    description: >-
+      One input value a model run used, with the provenance label that the
+      working group agreed matters most: was this value reported in the
+      source, directly measured, calculated, assumed, a model default,
+      inferred, a constant, or a reference value? sensitivity_rank lets
+      subject-matter experts flag the parameters that move the output
+      most, so extraction effort goes where it changes conclusions.
+    slots:
+      - parameter_name
+      - parameter_value
+      - value_provenance
+      - provenance_source
+      - sensitivity_rank
+
+  ModelAssumption:
+    description: >-
+      One stated (or reconstructed) assumption behind a model run that is
+      not a single numeric parameter: "subjects are obligate nasal
+      breathers", "steady-state ventilation", "spherical particles".
+      Never apply the negative - an unmentioned value is recorded as a
+      ModelParameter with value_provenance MODEL_DEFAULT or INFERRED, not
+      silently promoted to an assumption here.
+    slots:
+      - assumption_statement
+      - assumption_basis
+
+  DoseMeasurement:
+    description: >-
+      One dose quantity a model run produced (or a paper reported).
+      dose_quantity_type names WHICH dose this is - inhaled, deposited,
+      retained, or delivered - because those four are different numbers
+      with different meanings. respiratory_region and normalization_basis
+      qualify where and per-what the dose applies.
+    slots:
+      - dose_quantity_type
+      - dose_value
+      - respiratory_region
+      - normalization_basis
+      - dose_time_point
+
+  # ---------------------------------------------------------------------------
+  # Inhalation exposure condition (extends SOMA core, which stays untouched)
+  # ---------------------------------------------------------------------------
+
+  DosimetryExposureCondition:
+    is_a: ExposureCondition
+    description: >-
+      An ExposureCondition extended with the inhalation fields that OECD
+      TG 412/413 and GD 39 section 6.2 require and MPPD consumes, grouped
+      per Jarabek (Dec 2026) as "test atmosphere generation and
+      characterization" plus "exposure regimen". Includes the three
+      sampling fields identified as gaps by Ceger (Dec 2026): sampling
+      frequency, duration, and efficiency. Everything inherited from
+      ExposureCondition (agent, concentration, duration, timing) keeps
+      its existing meaning.
+    slots:
+      # Test atmosphere - generation
+      - exposure_generation_method
+      - exposure_system_type
+      - exposure_configuration
+      # Test atmosphere - characterization (GD 39 section 6.2)
+      - concentration_metric
+      - concentration_measurement_method
+      - concentration_measurement_location
+      - breathing_zone_concentration
+      - mmad
+      - gsd
+      - particle_density
+      - particle_hygroscopicity
+      # Sampling (Ceger gap fields)
+      - sampling_frequency
+      - sampling_duration
+      - sampling_efficiency
+      # Exposure regimen
+      - exposure_hours_per_day
+      - exposure_days_per_week
+      - exposure_total_duration
+      - post_exposure_period
+
+# =============================================================================
+# SLOTS
+# =============================================================================
+
+slots:
+
+  # ---------------------------------------------------------------------------
+  # ComputationalModel slots
+  # ---------------------------------------------------------------------------
+
+  model_type:
+    description: >-
+      Working-group vocabulary (Bell, Dec 2026): a mathematical model is a
+      calculation or workflow used to compute a concentration or dose
+      (MPPD, HTTK); a computational model is a program that generates a
+      parameter value (OPERA, EPI Suite).
+    range: ModelTypeEnum
+
+  model_version:
+    description: >-
+      The exact version of the model/software used. Part of a modeled
+      value's meaning: defaults and algorithms change between versions.
+    range: string
+
+  model_citation:
+    description: >-
+      Citation or URL for the model: paper, software distribution, or
+      manual.
+    range: string
+
+  default_parameters:
+    description: >-
+      The values this model (version) assumes when the user supplies
+      nothing - the resolution of "default settings were used".
+    range: ModelParameter
+    multivalued: true
+    inlined_as_list: true
+
+  # ---------------------------------------------------------------------------
+  # ModelExecution slots
+  # ---------------------------------------------------------------------------
+
+  uses_model:
+    description: >-
+      The ComputationalModel (and thereby version) this run executed.
+    range: ComputationalModel
+
+  input_study_subject:
+    description: >-
+      The subject context the run started from (e.g., the rat strain whose
+      exposure is being translated).
+    range: StudySubject
+    inlined: true
+
+  input_exposure_condition:
+    description: >-
+      The exposure condition the run started from - typically extracted
+      from a study.
+    range: DosimetryExposureCondition
+    inlined: true
+
+  output_study_subject:
+    description: >-
+      The subject context the run translated INTO (e.g., a reference human),
+      when the run performs cross-context translation.
+    range: StudySubject
+    inlined: true
+
+  output_exposure_condition:
+    description: >-
+      The translated exposure condition the run produced (e.g., the
+      human-equivalent exposure), when the output is an exposure rather
+      than (or in addition to) a dose.
+    range: DosimetryExposureCondition
+    inlined: true
+
+  model_parameters:
+    description: >-
+      The input values this run used, each with its provenance label.
+    range: ModelParameter
+    multivalued: true
+    inlined_as_list: true
+
+  model_assumptions:
+    description: >-
+      The non-numeric assumptions behind this run.
+    range: ModelAssumption
+    multivalued: true
+    inlined_as_list: true
+
+  dose_outputs:
+    description: >-
+      The dose quantities this run produced.
+    range: DoseMeasurement
+    multivalued: true
+    inlined_as_list: true
+
+  # ---------------------------------------------------------------------------
+  # ModelParameter slots
+  # ---------------------------------------------------------------------------
+
+  parameter_name:
+    description: >-
+      The parameter's name, preferably as the model's own documentation
+      spells it (MPPD v2.0 Appendix D names for MPPD).
+    range: string
+
+  parameter_value:
+    description: The value used, with its unit.
+    range: QuantityValue
+    inlined: true
+
+  value_provenance:
+    description: >-
+      Where this value came from - the label that decides whether a
+      number can be trusted for reuse.
+    range: ValueProvenanceEnum
+
+  provenance_source:
+    description: >-
+      Pointer to where the value was obtained: "Table 3", "MPPD v3.04
+      default", "ICRP 1994 reference values".
+    range: string
+
+  sensitivity_rank:
+    description: >-
+      Optional expert flag: rank 1 means this parameter moves the model
+      output most. Lets SMEs prioritize which fields must be captured.
+    range: integer
+
+  # ---------------------------------------------------------------------------
+  # ModelAssumption slots
+  # ---------------------------------------------------------------------------
+
+  assumption_statement:
+    description: The assumption, stated plainly.
+    range: string
+
+  assumption_basis:
+    description: >-
+      Whether the source stated the assumption or it was reconstructed,
+      and from where.
+    range: string
+
+  # ---------------------------------------------------------------------------
+  # DoseMeasurement slots
+  # ---------------------------------------------------------------------------
+
+  dose_quantity_type:
+    description: Which named dose quantity this value represents.
+    range: DoseQuantityEnum
+
+  dose_value:
+    description: The dose value, with unit (and variability when reported).
+    range: QuantityValue
+    inlined: true
+
+  respiratory_region:
+    description: >-
+      The respiratory region the dose applies to, e.g. "head/extrathoracic",
+      "tracheobronchial", "pulmonary/alveolar", "total". Free text in the
+      mockup; an enum or ontology binding (UBERON) is a working-group
+      decision.
+    range: string
+
+  normalization_basis:
+    description: >-
+      What the dose is normalized per, when it is: "per cm2 epithelial
+      surface", "per gram lung tissue", "per kg body weight".
+    range: string
+
+  dose_time_point:
+    description: >-
+      When the dose applies, relative to exposure start (e.g. end of a
+      6-hour exposure; 24 h post-exposure).
+    range: QuantityValue
+    inlined: true
+
+  # ---------------------------------------------------------------------------
+  # DosimetryExposureCondition slots: test atmosphere - generation
+  # ---------------------------------------------------------------------------
+
+  exposure_generation_method:
+    description: >-
+      How the test atmosphere was produced (GD 39: generator type and
+      output stability): nebulizer, dust feeder, ambient-air concentrator.
+      Predicts plausible particle-size ranges even when MMAD is missing.
+    range: string
+
+  exposure_system_type:
+    description: >-
+      The apparatus that delivered the exposure: chamber make/type,
+      concentrator, instillation.
+    range: string
+
+  exposure_configuration:
+    description: >-
+      How the subject met the atmosphere. GD 39 recommends nose-only for
+      aerosols; whole-body raises the breathing-zone question.
+    range: ExposureConfigurationEnum
+
+  # ---------------------------------------------------------------------------
+  # DosimetryExposureCondition slots: test atmosphere - characterization
+  # ---------------------------------------------------------------------------
+
+  concentration_metric:
+    description: >-
+      The basis of the reported concentration (GD 39 section 6.2): the
+      same atmosphere has different numbers on a mass, number, or
+      surface-area basis.
+    range: ConcentrationMetricEnum
+
+  concentration_measurement_method:
+    description: >-
+      Whether the reported concentration is nominal (mass fed in divided
+      by airflow) or analytically measured, and how. TG 412 requires
+      actual (analytical or gravimetric) concentration sampled each
+      exposure.
+    range: ConcentrationMeasurementMethodEnum
+
+  concentration_measurement_location:
+    description: >-
+      Where in the system the concentration was sampled (chamber port,
+      breathing zone, manifold). GD 39: sample from the animals'
+      breathing zone.
+    range: string
+
+  breathing_zone_concentration:
+    description: >-
+      The concentration actually available for inhalation at the breathing
+      zone, when reported separately from the chamber concentration.
+    range: QuantityValue
+    inlined: true
+
+  mmad:
+    description: >-
+      Mass median aerodynamic diameter of the test atmosphere particles.
+      TG 412 target 1-3 um, measured by cascade impactor, reported with
+      GSD. Record a number-count-derived diameter here only with the
+      method noted in concentration_measurement_method or evidence - the
+      working group flags the two as not automatically interchangeable.
+    range: QuantityValue
+    inlined: true
+
+  gsd:
+    description: >-
+      Geometric standard deviation of the particle size distribution,
+      reported with MMAD.
+    range: float
+
+  particle_density:
+    description: >-
+      Particle density; converts between aerodynamic and physical
+      diameter. MPPD defaults to 1 g/cm3 when absent.
+    range: QuantityValue
+    inlined: true
+
+  particle_hygroscopicity:
+    description: >-
+      Hygroscopic behavior / soluble fraction relevant to size growth in
+      the airway (GD 39): hygroscopic growth changes deposition size.
+    range: string
+
+  # ---------------------------------------------------------------------------
+  # DosimetryExposureCondition slots: sampling (Ceger gap fields)
+  # ---------------------------------------------------------------------------
+
+  sampling_frequency:
+    description: >-
+      How often the atmosphere was sampled during exposure (e.g. one
+      integrated filter per exposure; every 30 minutes).
+    range: string
+
+  sampling_duration:
+    description: >-
+      How long each sample integrated over.
+    range: QuantityValue
+    inlined: true
+
+  sampling_efficiency:
+    description: >-
+      Collection efficiency and cut-points of the sampling train (e.g.
+      "Teflon filters, 99.7% for particles > 0.3 um"), so losses and
+      unsampled fractions are judgeable.
+    range: string
+
+  # ---------------------------------------------------------------------------
+  # DosimetryExposureCondition slots: exposure regimen
+  # ---------------------------------------------------------------------------
+
+  exposure_hours_per_day:
+    description: Hours of exposure per day (TG 412 standard is 6 h/day).
+    range: QuantityValue
+    inlined: true
+
+  exposure_days_per_week:
+    description: Days of exposure per week (TG 412 standard is 5 d/wk).
+    range: QuantityValue
+    inlined: true
+
+  exposure_total_duration:
+    description: >-
+      Total length of the exposure period (TG 412: 28 days; TG 413: 90
+      days). Distinct from the inherited exposure_duration, which existing
+      SOMA data uses for a single continuous application.
+    range: QuantityValue
+    inlined: true
+
+  post_exposure_period:
+    description: >-
+      Observation or recovery window after the last exposure, before
+      measurement.
+    range: QuantityValue
+    inlined: true
+
+  # ---------------------------------------------------------------------------
+  # Container collection slots (wired into Container in soma.yaml)
+  # ---------------------------------------------------------------------------
+
+  computational_models:
+    description: >-
+      Collection of computational/mathematical models referenced by model
+      executions in this container.
+    range: ComputationalModel
+    multivalued: true
+    inlined_as_list: true
+
+  model_executions:
+    description: >-
+      Collection of model runs: dosimetry calculations and other
+      input-to-output translations, each with parameters, assumptions,
+      and outputs.
+    range: ModelExecution
+    multivalued: true
+    inlined_as_list: true
+
+# =============================================================================
+# ENUMS
+# =============================================================================
+
+enums:
+
+  ModelTypeEnum:
+    description: >-
+      Working-group split between calculation workflows and
+      value-generating programs (Bell, Dec 2026).
+    permissible_values:
+      MATHEMATICAL_MODEL:
+        title: Mathematical model
+        description: >-
+          A calculation or workflow used to compute a concentration or
+          dose (MPPD, HTTK, a reverse-dosimetry calculation).
+      COMPUTATIONAL_MODEL:
+        title: Computational model
+        description: >-
+          A program that generates a parameter value (OPERA, EPI Suite,
+          a QSAR tool).
+      OTHER:
+        title: Other
+        description: A model type not fitting the two categories above.
+
+  ValueProvenanceEnum:
+    description: >-
+      Where a value came from. Mirrors the Information Origin rows of the
+      working group's schema-inputs workbook. Never infer the negative:
+      an unmentioned value that the model must have filled in is
+      MODEL_DEFAULT (or INFERRED when reconstructed), not ASSUMED.
+    permissible_values:
+      REPORTED:
+        title: Reported
+        description: Stated in the source document.
+      DIRECTLY_MEASURED:
+        title: Directly measured
+        description: >-
+          Measured in the study (e.g., plethysmography ventilation values),
+          with the method stated.
+      CALCULATED:
+        title: Calculated / derived
+        description: Computed from other reported values.
+      ASSUMED:
+        title: Assumed
+        description: Explicitly assumed by the source or the modeler.
+      MODEL_DEFAULT:
+        title: Model default
+        description: The model's built-in value, used because none was supplied.
+      INFERRED:
+        title: Inferred
+        description: >-
+          Reconstructed from context (e.g., species implies an airway
+          morphometry; "rainbow trout" implies a species).
+      CONSTANT:
+        title: Constant
+        description: A physical constant not expected to be surfaced in sources.
+      REFERENCE_VALUE:
+        title: Reference / literature value
+        description: >-
+          Taken from a reference compilation (e.g., ICRP reference person
+          ventilation values), with the compilation named in
+          provenance_source.
+
+  DoseQuantityEnum:
+    description: >-
+      Which named dose quantity a value represents - carried from the
+      working group's term table.
+    permissible_values:
+      INHALED_DOSE:
+        title: Inhaled dose
+        description: Amount entering the respiratory tract.
+      DEPOSITED_DOSE:
+        title: Deposited dose
+        description: Amount depositing in a region of the respiratory tract.
+      RETAINED_DOSE:
+        title: Retained dose
+        description: Amount remaining after clearance over a stated time.
+      DELIVERED_DOSE:
+        title: Delivered dose
+        description: >-
+          Amount reaching the biologically relevant target site (or, in
+          vitro, the cell surface).
+
+  ConcentrationMetricEnum:
+    description: The basis of a reported aerosol concentration (GD 39 section 6.2).
+    permissible_values:
+      MASS:
+        title: Mass basis
+        description: e.g. ug/m3
+      NUMBER:
+        title: Number basis
+        description: e.g. particles/cm3
+      SURFACE_AREA:
+        title: Surface-area basis
+        description: e.g. um2/cm3
+
+  ConcentrationMeasurementMethodEnum:
+    description: How the reported exposure concentration was determined.
+    permissible_values:
+      NOMINAL:
+        title: Nominal
+        description: Mass of material fed in divided by airflow; not measured.
+      ANALYTICAL_GRAVIMETRIC:
+        title: Analytical - gravimetric
+        description: Filter weighing per sample (TG 412 standard practice).
+      ANALYTICAL_OTHER:
+        title: Analytical - other
+        description: >-
+          Other direct measurement (photometric, chemical analysis), named
+          in evidence or description.
+
+  ExposureConfigurationEnum:
+    description: How the subject met the test atmosphere.
+    permissible_values:
+      WHOLE_BODY:
+        title: Whole-body
+      NOSE_ONLY:
+        title: Nose-only
+      HEAD_ONLY:
+        title: Head-only
+      OTHER:
+        title: Other
+        description: e.g. intratracheal instillation, in vitro air-liquid interface delivery.
